@@ -30,7 +30,7 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Set up JDK 1.8
-        uses: actions/setup-java@v5
+        uses: actions/setup-java@v4
         with:
           java-version: '8'
           distribution: 'temurin'
@@ -49,7 +49,7 @@ jobs:
       - name: Build with Maven
         run: mvn clean package -DskipTests
 
-      # 组装运行目录，并同时生成 .zip 和 .tar.gz 两种格式压缩包
+      # 组装运行目录，并同时生成 -release.zip 和 -release.tar.gz 两种格式压缩包
       - name: Assemble and Archive Packages
         run: |
           PKG_DIR="kiftd-${{ env.TAG_NAME }}"
@@ -59,10 +59,10 @@ jobs:
           if [ -d "libs" ]; then cp -r libs "${PKG_DIR}/"; fi
           
           # 1. 生成 Windows/macOS 适用的 zip 包
-          zip -r "${PKG_DIR}-bin.zip" "${PKG_DIR}/"
+          zip -r "${PKG_DIR}-release.zip" "${PKG_DIR}/"
           
           # 2. 生成 Linux 服务器适用的 tar.gz 包
-          tar -czvf "${PKG_DIR}-bin.tar.gz" "${PKG_DIR}/"
+          tar -czvf "${PKG_DIR}-release.tar.gz" "${PKG_DIR}/"
 
       # 同时备份两种格式的压缩包到 Artifacts
       - name: Upload Build Artifact
@@ -74,7 +74,7 @@ jobs:
             kiftd-${{ env.TAG_NAME }}-release.tar.gz
           retention-days: 7
 
-      # 利用通配符一次性将 .zip 和 .tar.gz 同时上传至 GitHub Release
+      # 利用通配符一次性将 -release.zip 和 -release.tar.gz 同时上传至 GitHub Release
       - name: Upload binaries [ .zip & .tar.gz ] to release
         uses: svenstaro/upload-release-action@2.11.5
         if: github.event.inputs.Upload_To_Release == 'true' || startsWith(github.ref, 'refs/tags/')
@@ -93,6 +93,6 @@ jobs:
             * **Source Commit**: [`${{ env.SHORT_SHA }}`](${{ github.server_url }}/${{ github.repository }}/commit/${{ github.sha }})
             
             #### 📦 下载与启动说明
-            * **Windows / macOS**: 下载 `kiftd-${{ env.TAG_NAME }}-bin.zip` 并解压。
-            * **Linux 服务器**: 下载 `kiftd-${{ env.TAG_NAME }}-bin.tar.gz`，运行 `tar -xzvf kiftd-${{ env.TAG_NAME }}-bin.tar.gz` 解压。
+            * **Windows / macOS**: 下载 `kiftd-${{ env.TAG_NAME }}-release.zip` 并解压。
+            * **Linux 服务器**: 下载 `kiftd-${{ env.TAG_NAME }}-release.tar.gz`，运行 `tar -xzvf kiftd-${{ env.TAG_NAME }}-release.tar.gz` 解压。
             * **启动服务**: 进入解压后的目录，确保 `.jar` 文件与 `webContext`、`mybatisResource` 等文件夹同级，执行 `java -jar kiftd-*.jar` 即可启动。
