@@ -42,7 +42,7 @@ jobs:
 
       # 仅在推送 Tag 时，自动创建 GitHub Release 并上传压缩包
       - name: Create GitHub Release
-        if: startsWith(github.ref, 'refs/tags/')
+        #if: startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v2
         with:
           files: kiftd-${{ github.ref_name }}.zip
