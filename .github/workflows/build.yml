@@ -1,14 +1,23 @@
 name: Build and Release kiftd
 
 on:
-  # 当推送以 'v' 开头的标签时触发发布（例如 git tag v1.2.3 && git push origin v1.2.3）
+  workflow_dispatch:
+    inputs:
+      Upload_To_Release:
+        description: '是否将编译产物发布到 GitHub Release？'
+        required: true
+        default: true
+        type: boolean
+      Tag_Version:
+        description: '发布版本号标签 (例如 v1.2.3)'
+        required: false
+        default: 'v1.2.3-SNAPSHOT'
+        type: string
+
   push:
     tags:
       - 'v*'
-  # 也保留手动触发入口（手动触发仅编译，不发布 Release）
-  workflow_dispatch:
 
-# 赋予工作流创建 Release 的写入权限（必须配置）
 permissions:
   contents: write
 
@@ -27,23 +36,63 @@ jobs:
           distribution: 'temurin'
           cache: 'maven'
 
+      - name: Set Environment Variables
+        run: |
+          if [ "${{ github.event_name }}" == "workflow_dispatch" ]; then
+            echo "TAG_NAME=${{ github.event.inputs.Tag_Version }}" >> $GITHUB_ENV
+          else
+            echo "TAG_NAME=${{ github.ref_name }}" >> $GITHUB_ENV
+          fi
+          echo "SHORT_SHA=$(git rev-parse --short HEAD)" >> $GITHUB_ENV
+          echo "JAVA_VER=$(java -version 2>&1 | head -n 1 | awk -F '"' '{print $2}')" >> $GITHUB_ENV
+
       - name: Build with Maven
         run: mvn clean package -DskipTests
 
-      # 组装运行目录并压缩成标准 zip 包，文件名自动带上版本号
-      - name: Package Release Zip
+      # 组装运行目录，并同时生成 .zip 和 .tar.gz 两种格式压缩包
+      - name: Assemble and Archive Packages
         run: |
-          mkdir -p kiftd-release
-          cp target/*.jar kiftd-release/
-          cp -r webContext mybatisResource fonts filesystem kiftd-release/
-          if [ -d "libs" ]; then cp -r libs kiftd-release/; fi
-          # 压缩成带有标签版本号的 zip 文件
-          zip -r kiftd-${{ github.ref_name }}.zip kiftd-release/
+          PKG_DIR="kiftd-${{ env.TAG_NAME }}"
+          mkdir -p "${PKG_DIR}"
+          cp target/*.jar "${PKG_DIR}/"
+          cp -r webContext mybatisResource fonts filesystem "${PKG_DIR}/"
+          if [ -d "libs" ]; then cp -r libs "${PKG_DIR}/"; fi
+          
+          # 1. 生成 Windows/macOS 适用的 zip 包
+          zip -r "${PKG_DIR}-bin.zip" "${PKG_DIR}/"
+          
+          # 2. 生成 Linux 服务器适用的 tar.gz 包
+          tar -czvf "${PKG_DIR}-bin.tar.gz" "${PKG_DIR}/"
 
-      # 仅在推送 Tag 时，自动创建 GitHub Release 并上传压缩包
-      - name: Create GitHub Release
-        #if: startsWith(github.ref, 'refs/tags/')
-        uses: softprops/action-gh-release@v2
+      # 同时备份两种格式的压缩包到 Artifacts
+      - name: Upload Build Artifact
+        uses: actions/upload-artifact@v4
         with:
-          files: kiftd-${{ github.ref_name }}.zip
-          generate_release_notes: true # 自动根据提交记录生成更新日志
+          name: kiftd-${{ env.TAG_NAME }}-artifacts
+          path: |
+            kiftd-${{ env.TAG_NAME }}-bin.zip
+            kiftd-${{ env.TAG_NAME }}-bin.tar.gz
+          retention-days: 7
+
+      # 利用通配符一次性将 .zip 和 .tar.gz 同时上传至 GitHub Release
+      - name: Upload binaries [ .zip & .tar.gz ] to release
+        uses: svenstaro/upload-release-action@2.11.5
+        if: github.event.inputs.Upload_To_Release == 'true' || startsWith(github.ref, 'refs/tags/')
+        with:
+          repo_token: ${{ github.token }}
+          tag: ${{ env.TAG_NAME }}
+          release_name: "kiftd ${{ env.TAG_NAME }} (Compiled Build)"
+          file: ${{ github.workspace }}/kiftd-${{ env.TAG_NAME }}-bin.*
+          overwrite: true
+          file_glob: true
+          body: |
+            ### 🚀 kiftd 自动化编译发行版 (${{ env.TAG_NAME }})
+            
+            * **Build JDK Version**: `${{ env.JAVA_VER }}`
+            * **Build Tool**: Maven (`mvn clean package -DskipTests`)
+            * **Source Commit**: [`${{ env.SHORT_SHA }}`](${{ github.server_url }}/${{ github.repository }}/commit/${{ github.sha }})
+            
+            #### 📦 下载与启动说明
+            * **Windows / macOS**: 下载 `kiftd-${{ env.TAG_NAME }}-bin.zip` 并解压。
+            * **Linux 服务器**: 下载 `kiftd-${{ env.TAG_NAME }}-bin.tar.gz`，运行 `tar -xzvf kiftd-${{ env.TAG_NAME }}-bin.tar.gz` 解压。
+            * **启动服务**: 进入解压后的目录，确保 `.jar` 文件与 `webContext`、`mybatisResource` 等文件夹同级，执行 `java -jar kiftd-*.jar` 即可启动。
