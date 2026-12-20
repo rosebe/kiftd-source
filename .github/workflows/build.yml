@@ -70,8 +70,8 @@ jobs:
         with:
           name: kiftd-${{ env.TAG_NAME }}-artifacts
           path: |
-            kiftd-${{ env.TAG_NAME }}-bin.zip
-            kiftd-${{ env.TAG_NAME }}-bin.tar.gz
+            kiftd-${{ env.TAG_NAME }}-release.zip
+            kiftd-${{ env.TAG_NAME }}-release.tar.gz
           retention-days: 7
 
       # 利用通配符一次性将 .zip 和 .tar.gz 同时上传至 GitHub Release
@@ -82,7 +82,7 @@ jobs:
           repo_token: ${{ github.token }}
           tag: ${{ env.TAG_NAME }}
           release_name: "kiftd ${{ env.TAG_NAME }} (Compiled Build)"
-          file: ${{ github.workspace }}/kiftd-${{ env.TAG_NAME }}-bin.*
+          file: ${{ github.workspace }}/kiftd-${{ env.TAG_NAME }}-release.*
           overwrite: true
           file_glob: true
           body: |
