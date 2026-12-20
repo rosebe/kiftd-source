@@ -1,0 +1,47 @@
+name: Build kiftd Package
+
+# 触发条件：推送到 master 分支，或手动在网页端触发
+on:
+  push:
+    branches: [ "master" ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      # 1. 拉取仓库代码
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      # 2. 配置 JDK 1.8 环境（匹配官方要求）
+      - name: Set up JDK 1.8
+        uses: actions/setup-java@v4
+        with:
+          java-version: '8'
+          distribution: 'temurin'
+          cache: 'maven' # 开启 Maven 依赖缓存，加速后续编译
+
+      # 3. 执行 Maven 编译打包
+      - name: Build with Maven
+        run: mvn clean package -DskipTests
+
+      # 4. 组装完整的运行目录（核心步骤）
+      - name: Assemble release package
+        run: |
+          mkdir -p release_pkg
+          # 将生成的 jar 包复制到发布目录根目录
+          cp target/*.jar release_pkg/
+          # 复制 kiftd 运行必需的外部资源文件夹
+          cp -r webContext mybatisResource fonts filesystem release_pkg/
+          # 如果仓库中包含 libs 目录则一并复制
+          if [ -d "libs" ]; then cp -r libs release_pkg/; fi
+
+      # 5. 上传编译产物供下载
+      - name: Upload Build Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: kiftd-compiled-package
+          path: release_pkg/
+          retention-days: 7 # 产物保留天数
